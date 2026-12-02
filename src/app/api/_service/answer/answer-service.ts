@@ -279,7 +279,11 @@ export class AnswerService {
       include: {
         answeredPerson: {
           include: {
-            user: true,
+            user: {
+              include: {
+                server: { select: { instanceType: true } },
+              },
+            },
           },
         },
       },
@@ -290,12 +294,7 @@ export class AnswerService {
     });
     const list: AnswerWithProfileDto[] = [];
     for (const answer of answersWithProfile) {
-      const instanceType = (
-        await prisma.server.findUniqueOrThrow({
-          select: { instanceType: true },
-          where: { instances: answer.answeredPerson.user.hostName },
-        })
-      ).instanceType;
+      const instanceType = answer.answeredPerson.user.server.instanceType;
       const answerDto = answerEntityToDto(answer);
       const profileDto = profileToDto(answer.answeredPerson, answer.answeredPerson.user.hostName, instanceType);
       const data: AnswerWithProfileDto = {

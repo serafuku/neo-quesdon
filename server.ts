@@ -46,7 +46,7 @@ app.prepare().then(() => {
     }
   });
 
-  server.listen(3000, () => {
+  server.listen(port, () => {
     console.log(`> Server listening at http://localhost:${port} as ${dev ? 'development' : process.env.NODE_ENV}`);
   });
 });

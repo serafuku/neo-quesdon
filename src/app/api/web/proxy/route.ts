@@ -217,7 +217,11 @@ class RemoteImageProxy {
         const remote_filename = new RE2(/filename="([^";]+)"/).exec(
           remote_res.headers['content-disposition'] ?? '',
         )?.[1];
-        const content_disposition = `inline; filename=${remote_filename ?? url.pathname.split('/').at(-1) + this.getExtension(content_type)}`;
+        const fallback_name = url.pathname.split('/').at(-1) ?? 'image';
+        const raw_filename = remote_filename ?? fallback_name + this.getExtension(content_type);
+        // 파일명에 큰따옴표/역슬래시/CR/LF가 들어오면 Content-Disposition 헤더가 망가지므로 제거한다.
+        const safe_filename = raw_filename.replace(/["\\\r\n]/g, '').slice(0, 255);
+        const content_disposition = `inline; filename="${safe_filename}"`;
         const last_modified = remote_res.headers['last-modified'];
         const etag = remote_res.headers['etag'];
 

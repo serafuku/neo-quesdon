@@ -48,8 +48,8 @@ export class QuestionService {
       const getBlockedList = async () => {
         return prisma.blocking.findMany({
           where: { blockeeTarget: tokenPayload.handle, hidden: false },
-        })
-      }
+        });
+      };
       const blockList = await kv.get(getBlockList, { key: `block-${tokenPayload.handle}`, ttl: 600 });
       const blockedList = await kv.get(getBlockedList, { key: `blocked-${tokenPayload.handle}`, ttl: 600 });
       const questions = await this.prisma.question.findMany({
@@ -67,8 +67,9 @@ export class QuestionService {
         status: 200,
         headers: { 'Cache-Control': 'private, no-store, max-age=0' },
       });
-    } catch {
-      sendApiError(500, 'Fail to Get my Questions', 'SERVER_ERROR');
+    } catch (err) {
+      this.logger.error('Fail to Get my Questions', err);
+      return sendApiError(500, 'Fail to Get my Questions', 'SERVER_ERROR');
     }
   }
 
@@ -81,16 +82,22 @@ export class QuestionService {
     @JwtPayload tokenPayload?: jwtPayloadType,
   ) {
     try {
-      const questionee_user = await this.prisma.user.findUniqueOrThrow({
+      const questionee_user = await this.prisma.user.findUnique({
         where: {
           handle: data.questionee,
         },
       });
-      const questionee_profile = await this.prisma.profile.findUniqueOrThrow({
+      if (!questionee_user) {
+        return sendApiError(404, 'No such user', 'USER_NOT_EXIST');
+      }
+      const questionee_profile = await this.prisma.profile.findUnique({
         where: {
           handle: questionee_user.handle,
         },
       });
+      if (!questionee_profile) {
+        return sendApiError(404, 'No such profile', 'USER_NOT_EXIST');
+      }
 
       if (questionee_profile.stopAnonQuestion && data.isAnonymous) {
         this.logger.debug('The user has prohibits anonymous questions.');
@@ -158,7 +165,14 @@ export class QuestionService {
         }, random_delay);
       });
       for (const word of wordMuteList) {
-        const re = new re2(word);
+        let re: re2;
+        try {
+          re = new re2(word);
+        } catch (err) {
+          // 저장된 설정에 잘못된 정규식이 있으면 질문 생성이 막히지 않도록 해당 패턴만 건너뛴다.
+          this.logger.warn(`Invalid wordMute pattern skipped. handle: ${data.questionee}, pattern: ${word}`, err);
+          continue;
+        }
         const matched = data.question.match(re);
         if (matched) {
           // 조용히 질문을 삭제
